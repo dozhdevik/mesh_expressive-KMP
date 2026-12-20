@@ -130,11 +130,23 @@ import kotlin.math.roundToInt
  * Расчет ширины (в колонках 2-колоночной сетки) для каждого блока главной:
  * две соседние компактные карточки встают 50/50, одиночная компактная растягивается на всю ширину.
  */
-fun computeDashboardSpans(blocks: List<DashboardBlockType>): List<Int> {
+fun computeDashboardSpans(
+    blocks: List<DashboardBlockType>,
+    pairGpaWithVacations: Boolean = false
+): List<Int> {
     val spans = IntArray(blocks.size) { 2 }
     var i = 0
     while (i < blocks.size) {
-        if (blocks[i].isCompact && i + 1 < blocks.size && blocks[i + 1].isCompact) {
+        val current = blocks[i]
+        val next = blocks.getOrNull(i + 1)
+        val canPair = next != null && (
+            (current.isCompact && next.isCompact) ||
+                (pairGpaWithVacations && (
+                    (current == DashboardBlockType.GPA_CARD && next == DashboardBlockType.VACATIONS) ||
+                        (current == DashboardBlockType.VACATIONS && next == DashboardBlockType.GPA_CARD)
+                    ))
+            )
+        if (canPair) {
             spans[i] = 1
             spans[i + 1] = 1
             i += 2

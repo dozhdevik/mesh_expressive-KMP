@@ -1,16 +1,43 @@
 package ru.mesh.expressive
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Color
 import java.awt.Dimension
+import java.awt.RenderingHints
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
+import java.awt.image.BufferedImage
 import java.io.File
+import javax.imageio.ImageIO
 import javax.swing.JOptionPane
+
+private fun loadWindowIcons(): List<BufferedImage> {
+    val stream = Thread.currentThread().contextClassLoader?.getResourceAsStream("icon.png")
+        ?: object {}.javaClass.getResourceAsStream("/icon.png")
+        ?: return emptyList()
+    val base = stream.use { ImageIO.read(it) } ?: return emptyList()
+    val sizes = listOf(16, 20, 24, 32, 48, 64, 128, 256)
+    return sizes.map { size ->
+        val scaled = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+        val g = scaled.createGraphics()
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g.drawImage(base, 0, 0, size, size, null)
+        } finally {
+            g.dispose()
+        }
+        scaled
+    }
+}
 
 private fun logStartupError(throwable: Throwable) {
     runCatching {
@@ -41,14 +68,22 @@ fun main() {
 
     try {
         application {
+            val windowIcons = remember { runCatching { loadWindowIcons() }.getOrDefault(emptyList()) }
+            val windowIconPainter = remember(windowIcons) {
+                windowIcons.lastOrNull()?.let { BitmapPainter(it.toComposeImageBitmap()) }
+            }
             Window(
                 onCloseRequest = ::exitApplication,
                 title = "Дневник МЭШ Expressive",
+                icon = windowIconPainter,
                 resizable = true,
                 state = rememberWindowState(width = 1180.dp, height = 800.dp)
             ) {
-                LaunchedEffect(window) {
+                LaunchedEffect(window, windowIcons) {
                     runCatching {
+                        if (windowIcons.isNotEmpty()) {
+                            window.iconImages = windowIcons
+                        }
                         window.isResizable = true
                         window.minimumSize = Dimension(380, 520)
                         window.maximumSize = null

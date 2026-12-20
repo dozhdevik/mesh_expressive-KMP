@@ -240,6 +240,7 @@ fun MeshMainApp(
     var showDockTabsDialog by remember { mutableStateOf(false) }
     var showDrawerVisibilityDialog by remember { mutableStateOf(false) }
     val isCollegeRegion by viewModel.isCollegeRegion.collectAsState()
+    val showMoskvenokCard by viewModel.showMoskvenokCard.collectAsState()
     val isDashboardEditMode by viewModel.isDashboardEditMode.collectAsState()
     val isGosuslugiProvider = ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isGosuslugiProvider
     var isSearchOpen by remember { mutableStateOf(false) }
@@ -377,8 +378,6 @@ fun MeshMainApp(
     val achievementServices = remember {
         listOf(
             DrawerEntry(MainTab.PORTFOLIO, "Портфолио и Экзамены", Icons.Rounded.MilitaryTech),
-            DrawerEntry(MainTab.GIFTS, "Подарки и Звёзды", Icons.Rounded.CardGiftcard),
-            DrawerEntry(MainTab.TOURNAMENTS, "Турниры на звёзды", Icons.Rounded.EmojiEvents),
             DrawerEntry(MainTab.RATING, "Рейтинг успеваемости", Icons.Rounded.EmojiEvents)
         )
     }
@@ -393,10 +392,12 @@ fun MeshMainApp(
     val filteredCollegeServices = remember(collegeServices, drawerVisibleTabs, isCollegeRegion) {
         if (isCollegeRegion) collegeServices.filter { it.tab in drawerVisibleTabs } else emptyList()
     }
-    val filteredSchoolServices = remember(schoolServices, drawerVisibleTabs, isGosuslugiProvider, eventsFeedPlacement) {
+    val filteredSchoolServices = remember(schoolServices, drawerVisibleTabs, isGosuslugiProvider, eventsFeedPlacement, showMoskvenokCard) {
         schoolServices.filter { entry ->
             if (entry.tab == MainTab.EVENTS_FEED) {
                 eventsFeedPlacement == "DRAWER" && !isGosuslugiProvider
+            } else if (!showMoskvenokCard && (entry.tab == MainTab.MEALS || entry.tab == MainTab.MOSKVENOK)) {
+                false
             } else {
                 entry.tab in drawerVisibleTabs && !((entry.tab == MainTab.SOFT_SKILLS || entry.tab == MainTab.CIRCLES || entry.tab == MainTab.WORKBOOK) && isGosuslugiProvider)
             }
@@ -1593,11 +1594,14 @@ fun MeshMainApp(
         }
 
         if (showDockTabsDialog) {
-            val allAvailableTabs = remember(isGosuslugiProvider, isCollegeRegion) {
+            val allAvailableTabs = remember(isGosuslugiProvider, isCollegeRegion, showMoskvenokCard) {
                 MainTab.entries.filter {
                     it != MainTab.AUTH &&
+                        it != MainTab.GIFTS &&
+                        it != MainTab.TOURNAMENTS &&
                         !(it == MainTab.SOFT_SKILLS && isGosuslugiProvider) &&
                         !(it == MainTab.WORKBOOK && isGosuslugiProvider) &&
+                        (showMoskvenokCard || (it != MainTab.MEALS && it != MainTab.MOSKVENOK)) &&
                         (isCollegeRegion || (it != MainTab.GRADEBOOK && it != MainTab.STUDENT_CARD))
                 }
             }
@@ -1619,11 +1623,12 @@ fun MeshMainApp(
         }
 
         if (showDrawerVisibilityDialog) {
-            val allDrawerTabs = remember(isGosuslugiProvider, isCollegeRegion) {
+            val allDrawerTabs = remember(isGosuslugiProvider, isCollegeRegion, showMoskvenokCard) {
                 buildAllDrawerTabs(
                     isCollegeRegion = isCollegeRegion,
                     isGosuslugiProvider = isGosuslugiProvider,
-                    includeMoskvenok = true
+                    includeMoskvenok = showMoskvenokCard,
+                    includeMeals = showMoskvenokCard
                 )
             }
             DrawerVisibilityDialog(

@@ -67,6 +67,21 @@ class SessionManager(
             RegionRegistry.setActiveRegion(selectedRegionId, value)
         }
 
+    var showMoskvenokCardOverride: Boolean?
+        get() = when (settings.getStringOrNull("show_moskvenok_card_override")) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        }
+        set(value) {
+            if (value == null) settings.remove("show_moskvenok_card_override")
+            else settings.putString("show_moskvenok_card_override", value.toString())
+        }
+
+    fun resolveShowMoskvenokCard(region: RegionConfig = getActiveRegion()): Boolean {
+        return showMoskvenokCardOverride ?: region.supportsCampusCardTab
+    }
+
     fun getActiveRegion(): RegionConfig {
         return RegionRegistry.setActiveRegion(selectedRegionId, customRegionUrl)
     }
@@ -683,7 +698,7 @@ class SessionManager(
     var drawerVisibleTabs: String
         get() = settings.getString(
             "drawer_visible_tabs",
-            "MEALS,MOSKVENOK,ATTENDANCE,CLASSMATES,CIRCLES,SOFT_SKILLS,WORKBOOK,PORTFOLIO,GIFTS,RATING,SETTINGS"
+            "MEALS,MOSKVENOK,ATTENDANCE,CLASSMATES,CIRCLES,SOFT_SKILLS,WORKBOOK,PORTFOLIO,RATING,SETTINGS"
         )
         set(value) = settings.putString("drawer_visible_tabs", value)
 

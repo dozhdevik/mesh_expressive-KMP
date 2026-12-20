@@ -315,16 +315,39 @@ class MeshMainViewModel(
             initialValue = RegionRegistry.currentRegion.isCollege
         )
 
+    private val _showMoskvenokCardOverride = MutableStateFlow(sessionManager.showMoskvenokCardOverride)
+    val showMoskvenokCard: StateFlow<Boolean> = combine(
+        _showMoskvenokCardOverride,
+        RegionRegistry.activeRegionFlow
+    ) { override, region ->
+        override ?: region.supportsCampusCardTab
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = sessionManager.resolveShowMoskvenokCard(RegionRegistry.currentRegion)
+    )
+
     private val _rawDockTabs = MutableStateFlow(parseDockTabs(sessionManager.dockTabsOrder))
-    val dockTabs: StateFlow<List<MainTab>> = combine(_rawDockTabs, isCollegeRegion) { tabs, isCollege ->
-        val filtered = if (isCollege) tabs else tabs.filter { it != MainTab.GRADEBOOK && it != MainTab.STUDENT_CARD }
+    val dockTabs: StateFlow<List<MainTab>> = combine(_rawDockTabs, isCollegeRegion, showMoskvenokCard) { tabs, isCollege, showMoskvenok ->
+        val filtered = tabs.filter {
+            it != MainTab.GIFTS &&
+                it != MainTab.TOURNAMENTS &&
+                (isCollege || (it != MainTab.GRADEBOOK && it != MainTab.STUDENT_CARD)) &&
+                (showMoskvenok || (it != MainTab.MEALS && it != MainTab.MOSKVENOK))
+        }
         if (filtered.size >= 2) filtered else DEFAULT_DOCK_TABS
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = parseDockTabs(sessionManager.dockTabsOrder).let { tabs ->
-            if (RegionRegistry.currentRegion.isCollege) tabs
-            else tabs.filter { it != MainTab.GRADEBOOK && it != MainTab.STUDENT_CARD }.takeIf { it.size >= 2 } ?: DEFAULT_DOCK_TABS
+            val isCollege = RegionRegistry.currentRegion.isCollege
+            val showMoskvenok = sessionManager.resolveShowMoskvenokCard(RegionRegistry.currentRegion)
+            tabs.filter {
+                it != MainTab.GIFTS &&
+                    it != MainTab.TOURNAMENTS &&
+                    (isCollege || (it != MainTab.GRADEBOOK && it != MainTab.STUDENT_CARD)) &&
+                    (showMoskvenok || (it != MainTab.MEALS && it != MainTab.MOSKVENOK))
+            }.takeIf { it.size >= 2 } ?: DEFAULT_DOCK_TABS
         }
     )
 
@@ -335,22 +358,32 @@ class MeshMainViewModel(
     val menuStyle: StateFlow<String> = _menuStyle.asStateFlow()
 
     private val _rawDashboardBlocks = MutableStateFlow(parseDashboardBlocks(sessionManager.dashboardBlocksOrder))
-    val dashboardBlocks: StateFlow<List<DashboardBlockType>> = combine(_rawDashboardBlocks, isCollegeRegion) { custom, isCollege ->
-        if (custom == null) {
-            DashboardBlockType.defaultOrder(isCollege)
-        } else {
-            custom.filter { isCollege || !it.collegeOnly }
+    val dashboardBlocks: StateFlow<List<DashboardBlockType>> = combine(_rawDashboardBlocks, isCollegeRegion, showMoskvenokCard) { custom, isCollege, showMoskvenok ->
+        val base = custom ?: DashboardBlockType.defaultOrder(isCollege)
+        base.filter {
+            (isCollege || !it.collegeOnly) &&
+                (showMoskvenok || it != DashboardBlockType.MEALS_CARD)
         }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = parseDashboardBlocks(sessionManager.dashboardBlocksOrder)?.filter {
-            RegionRegistry.currentRegion.isCollege || !it.collegeOnly
-        } ?: DashboardBlockType.defaultOrder(RegionRegistry.currentRegion.isCollege)
+        initialValue = run {
+            val isCollege = RegionRegistry.currentRegion.isCollege
+            val showMoskvenok = sessionManager.resolveShowMoskvenokCard(RegionRegistry.currentRegion)
+            val base = parseDashboardBlocks(sessionManager.dashboardBlocksOrder) ?: DashboardBlockType.defaultOrder(isCollege)
+            base.filter {
+                (isCollege || !it.collegeOnly) &&
+                    (showMoskvenok || it != DashboardBlockType.MEALS_CARD)
+            }
+        }
     )
 
-    val isDashboardLayoutModified: StateFlow<Boolean> = combine(_rawDashboardBlocks, isCollegeRegion) { custom, isCollege ->
-        custom != null && custom.filter { isCollege || !it.collegeOnly } != DashboardBlockType.defaultOrder(isCollege)
+    val isDashboardLayoutModified: StateFlow<Boolean> = combine(_rawDashboardBlocks, isCollegeRegion, showMoskvenokCard) { custom, isCollege, showMoskvenok ->
+        val filterFn: (DashboardBlockType) -> Boolean = {
+            (isCollege || !it.collegeOnly) &&
+                (showMoskvenok || it != DashboardBlockType.MEALS_CARD)
+        }
+        custom != null && custom.filter(filterFn) != DashboardBlockType.defaultOrder(isCollege).filter(filterFn)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -637,6 +670,14 @@ class MeshMainViewModel(
                 }
             }
         }
+        viewModelScope.launch {
+            showMoskvenokCard.collect { showMoskvenok ->
+                if (!showMoskvenok && (_currentTab.value == MainTab.MEALS || _currentTab.value == MainTab.MOSKVENOK)) {
+                    _currentTab.value = MainTab.DASHBOARD
+                    updateCanNavigateBack()
+                }
+            }
+        }
     }
 
     val activeGpa: StateFlow<Double> = combine(
@@ -861,6 +902,8 @@ class MeshMainViewModel(
         val regionChanged = prevRgn != rgn || customRegionUrlChanged
         if (regionChanged) {
             resetOAuthState()
+            sessionManager.showMoskvenokCardOverride = null
+            _showMoskvenokCardOverride.value = null
         }
         if (customUrl != null) {
             sessionManager.customRegionUrl = customUrl
@@ -1271,7 +1314,13 @@ class MeshMainViewModel(
     }
 
     fun selectTab(tab: MainTab) {
+        if (tab == MainTab.GIFTS || tab == MainTab.TOURNAMENTS) {
+            return
+        }
         if (!isCollegeRegion.value && (tab == MainTab.GRADEBOOK || tab == MainTab.STUDENT_CARD)) {
+            return
+        }
+        if (!showMoskvenokCard.value && (tab == MainTab.MEALS || tab == MainTab.MOSKVENOK)) {
             return
         }
         val cur = _currentTab.value
@@ -1868,9 +1917,15 @@ class MeshMainViewModel(
 
     fun addDashboardBlock(block: DashboardBlockType) {
         if (!isCollegeRegion.value && block.collegeOnly) return
+        if (!showMoskvenokCard.value && block == DashboardBlockType.MEALS_CARD) return
         val current = dashboardBlocks.value
         if (block in current) return
         saveCustomDashboardBlocks(current + block)
+    }
+
+    fun toggleShowMoskvenokCard(enabled: Boolean) {
+        sessionManager.showMoskvenokCardOverride = enabled
+        _showMoskvenokCardOverride.value = enabled
     }
 
     fun resetDashboardBlocks() {
@@ -2059,7 +2114,9 @@ class MeshMainViewModel(
         }
         val isGosuslugiProvider = RegionRegistry.currentRegion.isGosuslugiProvider
         for ((tab, title, keywords) in tabEntries) {
+            if (tab == MainTab.GIFTS || tab == MainTab.TOURNAMENTS) continue
             if ((tab == MainTab.SOFT_SKILLS || tab == MainTab.WORKBOOK) && isGosuslugiProvider) continue
+            if (!showMoskvenokCard.value && (tab == MainTab.MEALS || tab == MainTab.MOSKVENOK)) continue
             if (tab == MainTab.MOSKVENOK && !_cookieSessionLogin.value) continue
             val score = fuzzyScore(q, title, keywords)
             if (score != null) {
@@ -2342,8 +2399,6 @@ class MeshMainViewModel(
             MainTab.SOFT_SKILLS,
             MainTab.WORKBOOK,
             MainTab.PORTFOLIO,
-            MainTab.GIFTS,
-            MainTab.TOURNAMENTS,
             MainTab.RATING,
             MainTab.GRADEBOOK,
             MainTab.STUDENT_CARD,

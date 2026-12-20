@@ -1827,13 +1827,14 @@ fun buildAllDrawerTabs(
     isCollegeRegion: Boolean,
     isGosuslugiProvider: Boolean,
     includeMoskvenok: Boolean = true,
-    region: ru.mesh.expressive.data.remote.RegionConfig? = null
+    region: ru.mesh.expressive.data.remote.RegionConfig? = null,
+    includeMeals: Boolean = true
 ): List<MainTab> = buildList {
     if (isCollegeRegion) {
         add(MainTab.STUDENT_CARD)
         add(MainTab.GRADEBOOK)
     }
-    add(MainTab.MEALS)
+    if (includeMeals) add(MainTab.MEALS)
     if (includeMoskvenok) add(MainTab.MOSKVENOK)
     add(MainTab.ATTENDANCE)
     add(MainTab.CLASSMATES)
@@ -1841,7 +1842,6 @@ fun buildAllDrawerTabs(
     if (!isGosuslugiProvider) add(MainTab.SOFT_SKILLS)
     if (!isGosuslugiProvider) add(MainTab.WORKBOOK)
     add(MainTab.PORTFOLIO)
-    add(MainTab.GIFTS)
     add(MainTab.RATING)
     add(MainTab.SETTINGS)
 }.let { tabs ->

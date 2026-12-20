@@ -98,6 +98,10 @@ fun DashboardScreen(
     var showGpaScopeSheet by remember { mutableStateOf(false) }
     val epguSyncError by viewModel.epguSyncError.collectAsState()
     val isCollegeRegion by viewModel.isCollegeRegion.collectAsState()
+    val showMoskvenokCard by viewModel.showMoskvenokCard.collectAsState()
+    val upcomingVacation by viewModel.upcomingVacation.collectAsState()
+    val allVacations by viewModel.vacationPeriods.collectAsState()
+    val hasVacations = upcomingVacation != null || allVacations.isNotEmpty()
     val customClubs by viewModel.customClubs.collectAsState()
     val dashboardBlocks by viewModel.dashboardBlocks.collectAsState()
     val isEditMode by viewModel.isDashboardEditMode.collectAsState()
@@ -148,6 +152,8 @@ fun DashboardScreen(
         studyPeriodMode = studyPeriodMode,
         epguSyncError = epguSyncError,
         isCollegeRegion = isCollegeRegion,
+        showMoskvenokCard = showMoskvenokCard,
+        hasVacations = hasVacations,
         isLoggedIn = viewModel.isLoggedIn,
         dashboardBlocks = dashboardBlocks,
         recentMarks = recentMarks,
@@ -166,10 +172,11 @@ fun DashboardScreen(
         onResetBlocks = { viewModel.resetDashboardBlocks() },
         onExitEditMode = { viewModel.exitDashboardEditMode() },
         onGpaLongClick = { if (!isEditMode) showGpaScopeSheet = true },
-        vacationsCard = { editMode ->
+        vacationsCard = { editMode, compactHeight ->
             ru.mesh.expressive.ui.components.VacationsCard(
                 viewModel = viewModel,
-                showPlaceholderWhenEmpty = editMode
+                showPlaceholderWhenEmpty = editMode,
+                compactHeight = compactHeight
             )
         }
     )
@@ -293,6 +300,8 @@ fun DashboardContent(
     studyPeriodMode: String = "AUTO",
     epguSyncError: String? = null,
     isCollegeRegion: Boolean = false,
+    showMoskvenokCard: Boolean = true,
+    hasVacations: Boolean = false,
     isLoggedIn: Boolean,
     dashboardBlocks: List<DashboardBlockType> = DashboardBlockType.defaultOrder(isCollegeRegion),
     recentMarks: List<MarkItem> = emptyList(),
@@ -311,7 +320,7 @@ fun DashboardContent(
     onAddBlock: (DashboardBlockType) -> Unit = {},
     onResetBlocks: () -> Unit = {},
     onExitEditMode: () -> Unit = {},
-    vacationsCard: @Composable (Boolean) -> Unit = {}
+    vacationsCard: @Composable (Boolean, Dp?) -> Unit = { _, _ -> }
 ) {
     val nextSchoolDayInfo = remember { computeNextSchoolDayInfo() }
     val dayTitle = nextSchoolDayInfo.dayTitle
@@ -339,9 +348,12 @@ fun DashboardContent(
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
 
-    val spans = remember(dashboardBlocks) { computeDashboardSpans(dashboardBlocks) }
-    val availableToAdd = remember(dashboardBlocks, isCollegeRegion) {
-        DashboardBlockType.entries.filter { (isCollegeRegion || !it.collegeOnly) && it !in dashboardBlocks }
+    val availableToAdd = remember(dashboardBlocks, isCollegeRegion, showMoskvenokCard) {
+        DashboardBlockType.entries.filter {
+            (isCollegeRegion || !it.collegeOnly) &&
+                (showMoskvenokCard || it != DashboardBlockType.MEALS_CARD) &&
+                it !in dashboardBlocks
+        }
     }
 
     var isAddMenuOpen by remember { mutableStateOf(false) }
@@ -425,7 +437,7 @@ fun DashboardContent(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { coords ->
@@ -433,6 +445,33 @@ fun DashboardContent(
                 rootSizePx = coords.size
             }
     ) {
+        val shouldPairGpaWithVacations = !isEditMode &&
+            ru.mesh.expressive.ui.platform.isDesktopPlatform() &&
+            maxWidth >= 560.dp &&
+            DashboardBlockType.MEALS_CARD !in dashboardBlocks &&
+            DashboardBlockType.GPA_CARD in dashboardBlocks &&
+            DashboardBlockType.VACATIONS in dashboardBlocks &&
+            hasVacations
+        val displayBlocks = remember(dashboardBlocks, shouldPairGpaWithVacations) {
+            if (!shouldPairGpaWithVacations) {
+                dashboardBlocks
+            } else {
+                val withoutVacations = dashboardBlocks.filterNot { it == DashboardBlockType.VACATIONS }
+                val gpaIdx = withoutVacations.indexOf(DashboardBlockType.GPA_CARD)
+                if (gpaIdx >= 0) {
+                    buildList {
+                        addAll(withoutVacations.take(gpaIdx + 1))
+                        add(DashboardBlockType.VACATIONS)
+                        addAll(withoutVacations.drop(gpaIdx + 1))
+                    }
+                } else {
+                    dashboardBlocks
+                }
+            }
+        }
+        val spans = remember(displayBlocks, shouldPairGpaWithVacations) {
+            computeDashboardSpans(displayBlocks, pairGpaWithVacations = shouldPairGpaWithVacations)
+        }
         ExpressivePullToRefreshBox(
             isRefreshing = isRefreshing && !isEditMode,
             onRefresh = onRefresh,
@@ -578,7 +617,7 @@ fun DashboardContent(
                 }
 
                 itemsIndexed(
-                    items = dashboardBlocks,
+                    items = displayBlocks,
                     key = { _, block -> block.name },
                     span = { index, _ -> GridItemSpan(spans.getOrElse(index) { 2 }) }
                 ) { index, block ->
@@ -586,13 +625,17 @@ fun DashboardContent(
                     val partnerBlock = when {
                         spanCount != 1 -> null
                         index > 0 && spans.getOrElse(index - 1) { 2 } == 1 && (index == 1 || spans.getOrElse(index - 2) { 2 } == 2) ->
-                            dashboardBlocks.getOrNull(index - 1)
-                        else -> dashboardBlocks.getOrNull(index + 1)
+                            displayBlocks.getOrNull(index - 1)
+                        else -> displayBlocks.getOrNull(index + 1)
                     }
                     val pairedCompactHeight: Dp? = when {
                         spanCount != 1 -> null
-                        block == DashboardBlockType.GPA_CARD || block == DashboardBlockType.MEALS_CARD -> 114.dp
-                        partnerBlock == DashboardBlockType.GPA_CARD || partnerBlock == DashboardBlockType.MEALS_CARD -> 114.dp
+                        block == DashboardBlockType.GPA_CARD ||
+                            block == DashboardBlockType.MEALS_CARD ||
+                            (block == DashboardBlockType.VACATIONS && partnerBlock == DashboardBlockType.GPA_CARD) -> 114.dp
+                        partnerBlock == DashboardBlockType.GPA_CARD ||
+                            partnerBlock == DashboardBlockType.MEALS_CARD ||
+                            (partnerBlock == DashboardBlockType.VACATIONS && block == DashboardBlockType.GPA_CARD) -> 114.dp
                         else -> 86.dp
                     }
 
@@ -852,7 +895,7 @@ private fun DashboardBlockItemContent(
     onToggleHomework: (String) -> Unit,
     onOpenMarkDetails: (MarkItem) -> Unit,
     onGpaLongClick: () -> Unit = {},
-    vacationsCard: @Composable (Boolean) -> Unit
+    vacationsCard: @Composable (Boolean, Dp?) -> Unit
 ) {
     when (block) {
         DashboardBlockType.PROFILE_HEADER -> {
@@ -1295,7 +1338,7 @@ private fun DashboardBlockItemContent(
         }
 
         DashboardBlockType.VACATIONS -> {
-            vacationsCard(isEditMode)
+            vacationsCard(isEditMode, pairedCompactHeight)
         }
     }
 }
@@ -2195,7 +2238,7 @@ fun DashboardScreenPreview() {
             onOpenLessonDetails = {},
             onOpenHomeworkDetails = {},
             onToggleHomework = {},
-            vacationsCard = {}
+            vacationsCard = { _, _ -> }
         )
     }
 }
@@ -2270,7 +2313,7 @@ fun DashboardScreenEditModePreview() {
                 onOpenLessonDetails = {},
                 onOpenHomeworkDetails = {},
                 onToggleHomework = {},
-                vacationsCard = {}
+                vacationsCard = { _, _ -> }
             )
         }
     }
@@ -2417,7 +2460,7 @@ fun DashboardEditorDemoAddMenuPreview() {
                     onOpenLessonDetails = {},
                     onOpenHomeworkDetails = {},
                     onToggleHomework = {},
-                    vacationsCard = {}
+                    vacationsCard = { _, _ -> }
                 )
                 AddDashboardBlockMenu(
                     visible = true,
@@ -2481,7 +2524,7 @@ fun DashboardEditorDemoDragPreview() {
                     onOpenLessonDetails = {},
                     onOpenHomeworkDetails = {},
                     onToggleHomework = {},
-                    vacationsCard = {}
+                    vacationsCard = { _, _ -> }
                 )
                 DraggedBlockFloatingOverlay(
                     cardTopLeftOffset = IntOffset(170, 560),
@@ -2562,7 +2605,7 @@ fun DashboardEditorDemoAfterDeletePreview() {
                 onOpenLessonDetails = {},
                 onOpenHomeworkDetails = {},
                 onToggleHomework = {},
-                vacationsCard = {}
+                vacationsCard = { _, _ -> }
             )
         }
     }

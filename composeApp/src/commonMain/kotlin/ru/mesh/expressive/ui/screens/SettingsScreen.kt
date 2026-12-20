@@ -133,6 +133,7 @@ fun SettingsScreen(
     val dockTabs by viewModel.dockTabs.collectAsState()
     val drawerVisibleTabs by viewModel.drawerVisibleTabs.collectAsState()
     val isCollegeRegion by viewModel.isCollegeRegion.collectAsState()
+    val showMoskvenokCard by viewModel.showMoskvenokCard.collectAsState()
     val cookieSessionLogin by viewModel.cookieSessionLogin.collectAsState()
     val customClubs by viewModel.customClubs.collectAsState()
 
@@ -854,7 +855,7 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Навигация и экран запуска")
-                ExpressiveSegmentedCard(index = 0, count = 5, highlighted = highlightedSettingKey == "cfg_dock") {
+                ExpressiveSegmentedCard(index = 0, count = 6, highlighted = highlightedSettingKey == "cfg_dock") {
                     DockStylePickerCard(
                         dockStyle = dockStyle,
                         rightAction = dockRightAction,
@@ -868,7 +869,7 @@ fun SettingsScreen(
                         onSelectMenuStyle = { viewModel.setMenuStyle(it) }
                     )
                 }
-                ExpressiveSegmentedCard(index = 1, count = 5) {
+                ExpressiveSegmentedCard(index = 1, count = 6) {
                     SettingsActionRow(
                         icon = Icons.Rounded.ViewWeek,
                         title = if (ru.mesh.expressive.ui.platform.isDesktopPlatform()) "Основные разделы панели" else "Вкладки нижней панели",
@@ -877,7 +878,7 @@ fun SettingsScreen(
                     )
                 }
                 val isTopMenu = menuStyle != "OLD"
-                ExpressiveSegmentedCard(index = 2, count = 5, highlighted = highlightedSettingKey == "cfg_drawer") {
+                ExpressiveSegmentedCard(index = 2, count = 6, highlighted = highlightedSettingKey == "cfg_drawer") {
                     SettingsActionRow(
                         icon = Icons.AutoMirrored.Rounded.MenuOpen,
                         title = if (isTopMenu) "Разделы верхнего меню" else "Разделы бокового меню",
@@ -889,7 +890,7 @@ fun SettingsScreen(
                         onClick = { showDrawerVisibilityDialog = true }
                     )
                 }
-                ExpressiveSegmentedCard(index = 3, count = 5) {
+                ExpressiveSegmentedCard(index = 3, count = 6) {
                     SettingsActionRow(
                         icon = Icons.Rounded.DashboardCustomize,
                         title = "Редактор главной",
@@ -897,7 +898,16 @@ fun SettingsScreen(
                         onClick = { viewModel.enterDashboardEditMode() }
                     )
                 }
-                ExpressiveSegmentedCard(index = 4, count = 5) {
+                ExpressiveSegmentedCard(index = 4, count = 6) {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Restaurant,
+                        title = "Показывать карту «Москвёнок»",
+                        subtitle = "Карточка баланса и вкладки «Москвёнок» (в Москве включено по умолчанию)",
+                        isChecked = showMoskvenokCard,
+                        onCheckedChange = { viewModel.toggleShowMoskvenokCard(it) }
+                    )
+                }
+                ExpressiveSegmentedCard(index = 5, count = 6) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SettingsIconBadge(icon = Icons.Rounded.Home)
                         Spacer(modifier = Modifier.width(14.dp))
@@ -1174,31 +1184,6 @@ fun SettingsScreen(
                         gpaTargetScore = gpaTargetScore,
                         onValueChange = { viewModel.setGpaTargetScore(it) },
                         onScoreClick = { showGpaTargetDialog = true }
-                    )
-                }
-            }
-        }
-
-        // 5. Section: Звезды и Автоматизация
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsSectionHeader("Звезды и Автоматизация")
-                ExpressiveSegmentedCard(index = 0, count = 2, highlighted = highlightedSettingKey == "cfg_updates") {
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Star,
-                        title = "Режим бесконечных звезд",
-                        subtitle = "Разблокирует все визуальные награды профиля (Dev)",
-                        isChecked = gamification.infiniteStarsOverride,
-                        onCheckedChange = { viewModel.toggleInfiniteStars(it) }
-                    )
-                }
-                ExpressiveSegmentedCard(index = 1, count = 2) {
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.CheckCircleOutline,
-                        title = "Скрывать сданные задания",
-                        subtitle = "Оставлять в списке только активные задания за звезды",
-                        isChecked = hideCompletedQuests,
-                        onCheckedChange = { viewModel.toggleHideCompletedQuests(it) }
                     )
                 }
             }
@@ -1682,9 +1667,16 @@ fun SettingsScreen(
 
     if (showDockTabsDialog) {
         val currentRegion = ru.mesh.expressive.data.remote.RegionRegistry.currentRegion
-        val allAvailableTabs = remember(currentRegion.rgn, isCollegeRegion) {
-            MainTab.entries.filter {
-                it != MainTab.AUTH && currentRegion.isDrawerTabSupported(it.name)
+        val allAvailableTabs = remember(currentRegion.rgn, isCollegeRegion, showMoskvenokCard) {
+            MainTab.entries.filter { tab ->
+                tab != MainTab.AUTH &&
+                    tab != MainTab.GIFTS &&
+                    tab != MainTab.TOURNAMENTS &&
+                    (showMoskvenokCard || (tab != MainTab.MEALS && tab != MainTab.MOSKVENOK)) &&
+                    (
+                        (showMoskvenokCard && (tab == MainTab.MEALS || tab == MainTab.MOSKVENOK)) ||
+                            currentRegion.isDrawerTabSupported(tab.name)
+                        )
             }
         }
         DockTabsEditorDialog(
@@ -1707,12 +1699,13 @@ fun SettingsScreen(
     if (showDrawerVisibilityDialog) {
         val currentRegion = ru.mesh.expressive.data.remote.RegionRegistry.currentRegion
         val isGosuslugiProvider = currentRegion.isGosuslugiProvider
-        val allDrawerTabs = remember(currentRegion.rgn, isGosuslugiProvider, isCollegeRegion) {
+        val allDrawerTabs = remember(currentRegion.rgn, isGosuslugiProvider, isCollegeRegion, showMoskvenokCard) {
             buildAllDrawerTabs(
                 isCollegeRegion = isCollegeRegion,
                 isGosuslugiProvider = isGosuslugiProvider,
-                includeMoskvenok = true,
-                region = currentRegion
+                includeMoskvenok = showMoskvenokCard,
+                includeMeals = showMoskvenokCard,
+                region = if (showMoskvenokCard) null else currentRegion
             )
         }
         DrawerVisibilityDialog(

@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
@@ -31,16 +33,20 @@ import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 fun VacationsCard(
     viewModel: MeshMainViewModel,
     modifier: Modifier = Modifier,
-    showPlaceholderWhenEmpty: Boolean = false
+    showPlaceholderWhenEmpty: Boolean = false,
+    compactHeight: Dp? = null
 ) {
     val upcomingVacation by viewModel.upcomingVacation.collectAsState()
     val allVacations by viewModel.vacationPeriods.collectAsState()
     var showAllVacationsSheet by remember { mutableStateOf(false) }
 
+    val heightModifier = if (compactHeight != null) Modifier.height(compactHeight) else Modifier
+
     if (upcomingVacation == null && allVacations.isEmpty() && showPlaceholderWhenEmpty) {
         Card(
             modifier = modifier
                 .fillMaxWidth()
+                .then(heightModifier)
                 .cardBackdropBlur(ExpressiveCardShape),
             shape = ExpressiveCardShape,
             colors = CardDefaults.cardColors(
@@ -50,6 +56,7 @@ fun VacationsCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (compactHeight != null) Modifier.fillMaxHeight() else Modifier)
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -90,6 +97,7 @@ fun VacationsCard(
         Card(
             modifier = modifier
                 .fillMaxWidth()
+                .then(heightModifier)
                 .cardBackdropBlur(ExpressiveCardShape)
                 .clip(ExpressiveCardShape)
                 .clickable { showAllVacationsSheet = true },
@@ -110,6 +118,7 @@ fun VacationsCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (compactHeight != null) Modifier.fillMaxHeight() else Modifier)
                     .padding(
                         start = 16.dp,
                         top = 16.dp,
@@ -140,7 +149,7 @@ fun VacationsCard(
 
                     Spacer(modifier = Modifier.width(14.dp))
 
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         val vac = activeVac
                         val title = vac?.title ?: "Каникулы"
                         val dateRange = if (vac != null) formatVacationDates(vac.startDate, vac.endDate) else ""
@@ -149,16 +158,22 @@ fun VacationsCard(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (dateRange.isNotBlank()) dateRange else "Расписание четвертей и каникул",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(10.dp))
 
                 val (isVacCurrent, daysLeft) = if (activeVac != null) {
                     try {
