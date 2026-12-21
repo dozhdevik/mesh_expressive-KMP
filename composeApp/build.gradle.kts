@@ -139,7 +139,7 @@ compose.desktop {
             targetFormats(*formats.toTypedArray())
             packageName = "MeshExpressive"
             packageVersion = "3.0.2"
-            description = "Дневник МЭШ Expressive"
+            description = "Mesh Expressive Diary"
             vendor = "Mesh Expressive"
 
             linux {

@@ -804,6 +804,25 @@ class SessionManager(
         get() = getJson("cached_homework_list")
         set(value) = saveJson("cached_homework_list", value)
 
+    var epguHomeworkDoneOverrides: Map<String, Boolean>
+        get() = getJson("epgu_homework_done_overrides") ?: emptyMap()
+        set(value) {
+            val trimmed = if (value.size > 500) {
+                value.entries.toList().takeLast(500).associate { it.key to it.value }
+            } else {
+                value
+            }
+            saveJson("epgu_homework_done_overrides", trimmed)
+        }
+
+    fun setEpguHomeworkDoneOverride(key: String, isDone: Boolean) {
+        if (key.isBlank()) return
+        val updated = epguHomeworkDoneOverrides.toMutableMap()
+        updated.remove(key)
+        updated[key] = isDone
+        epguHomeworkDoneOverrides = updated
+    }
+
     var cachedSubjectSummaries: List<SubjectSummary>?
         get() = getJson("cached_subject_summaries")
         set(value) = saveJson("cached_subject_summaries", value)
@@ -1029,6 +1048,7 @@ class SessionManager(
         listOf(
             "cached_profile", "cached_schedule_today", "cached_schedule_tomorrow",
             "cached_week_schedule", "cached_homework_list", "cached_subject_summaries",
+            "epgu_homework_done_overrides",
             "cached_gamification_profile", "cached_star_leaders", "cached_classmates",
             "cached_works", "cached_rewards", "cached_profile_rewards",
             "cached_meals_balance", "cached_rating_info", "cached_academic_ranks",

@@ -4704,6 +4704,12 @@ class MeshRepository(val sessionManager: SessionManager) {
         if (RegionRegistry.currentRegion.isGosuslugiProvider) {
             val epguSid = sessionManager.epguStudentId
             val hwItem = targetHw
+            if (hwItem != null) {
+                val overrideKey = (hwItem.homeworkEntryStudentId?.toString() ?: hwItem.id).ifBlank {
+                    "${hwItem.lessonId ?: 0}|${hwItem.subject.trim()}|${hwItem.description.trim()}"
+                }
+                sessionManager.setEpguHomeworkDoneOverride(overrideKey, hwItem.isDone)
+            }
             if (hwItem != null && !epguSid.isNullOrBlank()) {
                 val parsedDate = runCatching {
                     LocalDate.parse(hwItem.dueDate.ifBlank { hwItem.date }.take(10))
@@ -4769,11 +4775,11 @@ class MeshRepository(val sessionManager: SessionManager) {
                 try {
                     suspend fun sendMark(entryId: Long, eduType: String) = if (desiredDone) {
                         MeshNetworkClient.familyMobileApi.markHomeworkDone(
-                            cleanToken, profileId, "familymp", "diary-mobile", entryId, eduType
+                            cleanToken, profileId, RegionRegistry.currentRegion.mesSubsystem, "diary-mobile", entryId, eduType
                         )
                     } else {
                         MeshNetworkClient.familyMobileApi.markHomeworkUndone(
-                            cleanToken, profileId, "familymp", "diary-mobile", entryId, eduType
+                            cleanToken, profileId, RegionRegistry.currentRegion.mesSubsystem, "diary-mobile", entryId, eduType
                         )
                     }
 
@@ -4786,6 +4792,7 @@ class MeshRepository(val sessionManager: SessionManager) {
                             MeshNetworkClient.familyMobileApi.getHomeworksShort(
                                 token = cleanToken,
                                 profileId = profileId,
+                                subsystem = RegionRegistry.currentRegion.mesSubsystem,
                                 studentId = studentId,
                                 from = dateKey,
                                 to = dateKey
@@ -7102,7 +7109,10 @@ class MeshRepository(val sessionManager: SessionManager) {
             }
 
             if (hasHomeworks || homeworks.isNotEmpty()) {
-                val mappedHw = GosuslugiMapper.mapHomeworks(homeworks)
+                val mappedHw = GosuslugiMapper.mapHomeworks(
+                    homeworks = homeworks,
+                    localDoneOverrides = sessionManager.epguHomeworkDoneOverrides
+                )
                 _homeworkList.value = mappedHw
                 sessionManager.cachedHomeworkList = mappedHw
             }

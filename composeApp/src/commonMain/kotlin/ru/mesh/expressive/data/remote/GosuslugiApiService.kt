@@ -309,6 +309,9 @@ data class EpguHomeworkDto(
     @SerialName("issue_lesson_id") val issueLessonId: String? = null,
     @SerialName("ready_lesson_id") val readyLessonId: String? = null,
     @SerialName("create_datetime") val createDatetime: String? = null,
+    @SerialName("completed") val completed: Boolean? = null,
+    @SerialName("is_done") val isDone: Boolean? = null,
+    @SerialName("complete_datetime") val completeDatetime: String? = null,
     @SerialName("additional_content") val additionalContent: List<EpguHomeworkMaterialDto>? = null,
     @SerialName("materials") val materials: List<EpguHomeworkAttachmentDto>? = null
 )

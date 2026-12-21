@@ -452,7 +452,10 @@ object GosuslugiMapper {
             .joinToString("\n")
     }
 
-    fun mapHomeworks(homeworks: List<EpguHomeworkDto>): List<HomeworkItem> {
+    fun mapHomeworks(
+        homeworks: List<EpguHomeworkDto>,
+        localDoneOverrides: Map<String, Boolean> = emptyMap()
+    ): List<HomeworkItem> {
         return homeworks.map { dto ->
             val dueDate = extractDate(dto.planReadyDate)
             val assignedDate = extractDate(dto.createDatetime)
@@ -472,16 +475,27 @@ object GosuslugiMapper {
                 )
             }
             val firstUrl = materials.firstOrNull { !it.url.isNullOrBlank() }?.url
+            val resolvedId = dto.homeworksId.orEmpty()
+            val resolvedLessonId = dto.readyLessonId?.toLongOrNull() ?: dto.issueLessonId?.toLongOrNull()
+            val resolvedSubject = dto.subjectName.orEmpty()
+            val resolvedDesc = deduplicateHomeworkText(dto.description)
+            val overrideKey = resolvedId.ifBlank {
+                "${resolvedLessonId ?: 0}|${resolvedSubject.trim()}|${resolvedDesc.trim()}"
+            }
+            val serverDone = dto.completed == true ||
+                dto.isDone == true ||
+                !dto.completeDatetime.isNullOrBlank()
+            val resolvedDone = localDoneOverrides[overrideKey] ?: serverDone
 
             HomeworkItem(
-                id = dto.homeworksId.orEmpty(),
-                lessonId = dto.readyLessonId?.toLongOrNull() ?: dto.issueLessonId?.toLongOrNull(),
-                subject = dto.subjectName.orEmpty(),
+                id = resolvedId,
+                lessonId = resolvedLessonId,
+                subject = resolvedSubject,
                 subjectId = dto.subjectId?.toLongOrNull() ?: 0L,
-                description = deduplicateHomeworkText(dto.description),
+                description = resolvedDesc,
                 date = dueDate,
                 dueDate = dueDate,
-                isDone = false,
+                isDone = resolvedDone,
                 hasDigitalTest = !firstUrl.isNullOrBlank(),
                 digitalTestUrl = firstUrl,
                 createdAt = dto.createDatetime,
